@@ -133,38 +133,8 @@ jobs:
             release/*.tar.gz
             release/*.AppImage
 
-  build-macos:
-    needs: check-version
-    if: needs.check-version.outputs.should_release == 'true'
-    runs-on: macos-14
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build renderer
-        run: npm run build
-
-      - name: Build macOS packages (Apple Silicon)
-        run: npx electron-builder --mac dmg zip --arm64 --publish never
-
-      - name: Upload macOS artifacts (Apple Silicon)
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-apple-silicon-build
-          path: |
-            release/*.dmg
-            release/*.zip
-
   create-release:
-    needs: [check-version, build-windows, build-linux, build-macos]
+    needs: [check-version, build-windows, build-linux]
     if: needs.check-version.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -184,18 +154,12 @@ jobs:
           path: ./release/linux
           merge-multiple: true
 
-      - name: Download macOS artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: macos-apple-silicon-build
-          path: ./release/macos
-
       # Backup for the launcher updater, which checks every download against these hashes.
       # GitHub renames spaces to dots in asset names, so the list uses the renamed form.
       - name: Generate SHA256SUMS.txt
         run: |
           : > release/SHA256SUMS.txt
-          find release/windows release/linux release/macos -type f | sort | while read -r f; do
+          find release/windows release/linux -type f | sort | while read -r f; do
             name=$(basename "$f" | tr ' ' '.')
             echo "$(sha256sum "$f" | cut -d' ' -f1)  $name" >> release/SHA256SUMS.txt
           done
@@ -210,7 +174,6 @@ jobs:
           files: |
             release/windows/*
             release/linux/*
-            release/macos/*
             release/SHA256SUMS.txt
           draft: false
           prerelease: false
