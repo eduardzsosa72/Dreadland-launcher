@@ -416,7 +416,7 @@ export function registerAllIpc() {
     asVersionId(opts.version, 'version', { optional: true });
     asVersionId(opts.gameVersion, 'gameVersion', { optional: true });
     asVersionId(opts.loaderVersion, 'loaderVersion', { optional: true });
-    return installMinecraft(opts, {
+    const result = await installMinecraft(opts, {
       onLog: sendLog,
       onProgress: (p) => {
         sendToRenderer('minecraft:install-file-progress', p);
@@ -424,6 +424,12 @@ export function registerAllIpc() {
       },
       onComplete: (c) => sendToRenderer('minecraft:install-complete', c),
     });
+    // Every installer writes into versions/<id>/, so the folder name is the installed version id
+    // (e.g. "1.21.1" or "fabric-loader-0.16.9-1.21.1"); instances store that id.
+    if (result?.ok && result.path) {
+      return { ...result, versionId: path.basename(path.dirname(result.path)) };
+    }
+    return result;
   }));
 
   ipcMain.handle('minecraft:install-cancel', validated(async (_, payload) => {
