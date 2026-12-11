@@ -34,7 +34,6 @@ import {
   stopMinecraft,
   runningChildren,
 } from '../services/minecraftRunner.js';
-import { syncServerPack, readServerPackInstanceConfig } from '../services/serverPack.js';
 import { loadLauncherCatalog } from '../../src/lib/minecraftLauncher.js';
 import { loadMinecraftNews, loadMinecraftArticle } from '../../src/lib/minecraftNews.js';
 import { loadLauncherState, saveLauncherState } from '../../src/lib/launcherState.js';
@@ -436,27 +435,9 @@ export function registerAllIpc() {
     return result;
   }));
 
-  const packSyncCallbacks = {
-    onLog: sendLog,
-    onProgress: (p) => sendToRenderer('minecraft:install-file-progress', p),
-  };
-
-  ipcMain.handle('serverPack:sync', async () => syncServerPack(packSyncCallbacks));
-
   ipcMain.handle('minecraft:run', validated(async (_, rawOpts) => {
-    let opts = asObject(rawOpts, 'opts');
-    opts = { ...opts, instanceId: asInstanceId(opts.instanceId) };
-    if (await readServerPackInstanceConfig(opts.instanceId)) {
-      // Sync right before playing so a pack pushed while the launcher was open is still applied
-      const sync = await syncServerPack(packSyncCallbacks);
-      if (!sync.ok && sync.error !== 'NoServerPack') {
-        sendLog('warn', `Server pack sync failed: ${sync.message}. Launching with the files already installed.`);
-      }
-      if (sync.versionId) {
-        const installed = await readInstalledVersions();
-        opts = { ...opts, version: installed.find(v => v.id === sync.versionId) || sync.versionId };
-      }
-    }
+    const raw = asObject(rawOpts, 'opts');
+    const opts = { ...raw, instanceId: asInstanceId(raw.instanceId) };
     return launchMinecraft(opts, {
       onLog: sendLog,
       onAssetProgress: (p) => sendToRenderer('minecraft:asset-progress', p),

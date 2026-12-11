@@ -23,7 +23,6 @@ import {
   resolveLibraryArtifactCandidates,
 } from './minecraftInstaller.js';
 import { loadLauncherState } from '../../src/lib/launcherState.js';
-import { readServerPackInstanceConfig } from './serverPack.js';
 import { ensureJavaRuntime } from './javaRuntime.js';
 import { getMainWindow } from './windowManager.js';
 
@@ -626,17 +625,6 @@ export async function launchMinecraft(opts, { onLog = null, onAssetProgress = nu
   if (!gameArgs.includes('--accessToken')) gameArgs.push('--accessToken', normalizedSession.accessToken);
   if (!gameArgs.includes('--userType')) gameArgs.push('--userType', normalizedSession.userType);
   if (!gameArgs.includes('--versionType')) gameArgs.push('--versionType', versionJson?.type || 'release');
-
-  const packServer = (await readServerPackInstanceConfig(instanceId))?.serverPack?.server;
-  if (packServer?.address && packServer.autoConnect) {
-    // Quick Play replaced --server/--port in 1.20; older versions still need the legacy flags
-    if (compareVersionTuples(versionToTuple(mcVer), versionToTuple('1.20')) >= 0) {
-      gameArgs.push('--quickPlayMultiplayer', packServer.address);
-    } else {
-      const [host, port] = packServer.address.split(':');
-      gameArgs.push('--server', host, '--port', port || '25565');
-    }
-  }
 
   if (String(mainClass).includes('net.fabricmc.loader.impl.launch.knot.KnotClient') || String(mainClass).includes('org.quiltmc.loader.impl.launch.knot.KnotClient')) {
     const fabricLoaderRoot = path.join(baseDir, 'libraries', 'net', 'fabricmc', 'fabric-loader');

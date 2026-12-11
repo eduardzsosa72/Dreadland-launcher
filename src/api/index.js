@@ -93,7 +93,6 @@ export const api = {
     cancelInstall: (opts) => call('minecraftInstallCancel', opts),
     run: (opts) => call('minecraftRun', opts),
     stop: (opts) => call('minecraftStop', opts),
-    syncServerPack: () => call('syncServerPack'),
   },
 
   auth: {

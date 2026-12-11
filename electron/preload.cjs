@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // The generic invoke/on helpers may only reach the launcher's own channels,
 // never Electron's internal ones.
-const ALLOWED_CHANNEL = /^(minecraft|instances|serverPack|app|system|window|shell):[a-z0-9-]+$/i;
+const ALLOWED_CHANNEL = /^(minecraft|instances|app|system|window|shell):[a-z0-9-]+$/i;
 
 function assertChannel(channel) {
   if (typeof channel !== 'string' || !ALLOWED_CHANNEL.test(channel)) {
@@ -33,9 +33,6 @@ contextBridge.exposeInMainWorld('launcher', {
   },
   minecraftOpenRootDirectory() {
     return ipcRenderer.invoke('minecraft:open-root-directory');
-  },
-  syncServerPack() {
-    return ipcRenderer.invoke('serverPack:sync');
   },
   minecraftPickRootDirectory() {
     return ipcRenderer.invoke('minecraft:pick-root-directory');
