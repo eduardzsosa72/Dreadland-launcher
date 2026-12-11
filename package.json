@@ -1,7 +1,7 @@
 {
   "name": "dreadland-launcher",
   "private": true,
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "DREADLAND LAUNCHER is an open source Minecraft launcher developed by eduardzsosa72",
   "author": "eduardzsosa72",
   "type": "module",
@@ -65,7 +65,6 @@
       "electron/**/*",
       "src/lib/**/*",
       "src/locales/**/*",
-      "server-pack.json",
       "package.json"
     ],
     "extraMetadata": {

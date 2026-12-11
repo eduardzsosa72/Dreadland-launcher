@@ -77,7 +77,6 @@ export const mockLauncher = {
   minecraftInstallCancel: () => ok({ cancelled: true }),
   minecraftRun: () => Promise.resolve({ error: DESKTOP_ONLY }),
   minecraftStop: () => ok({ stopped: true }),
-  syncServerPack: () => Promise.resolve({ ok: false, error: 'NoServerPack' }),
 
   // Account
   minecraftGetAuthState: () => Promise.resolve(null),

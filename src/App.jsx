@@ -348,23 +348,6 @@ export default function App() {
         if (snapshot?.versions?.length > 0) setVersionCatalog(snapshot.versions);
         if (snapshot?.installTargets) setInstallTargets(snapshot.installTargets);
 
-        // Background sync of the server's pinned version and mods; its instance becomes the default selection
-        api.game.syncServerPack()
-          .then(async (res) => {
-            if (!res?.instanceId) {
-              if (res?.error && res.error !== 'NoServerPack') addLog('warn', `Server pack: ${res.message || res.error}`);
-              return;
-            }
-            const [freshInstances, freshVersions] = await Promise.all([
-              api.instances.list().catch(() => null),
-              api.game.listInstalledVersions().catch(() => null),
-            ]);
-            if (Array.isArray(freshInstances)) setInstances(freshInstances);
-            if (Array.isArray(freshVersions)) setInstalledVersions(freshVersions);
-            if (res.created || !resolvedActiveInstanceId) selectInstance(res.instanceId);
-          })
-          .catch(() => { });
-
         // The only automatic launcher update check (the main process no longer runs its own)
         if (state?.settings?.autoUpdate !== false) checkUpdatesSilently();
       } catch (err) {
