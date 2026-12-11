@@ -573,7 +573,44 @@ export default function App() {
     return Array.isArray(updated) ? updated : [];
   };
 
-  const handleSaveInstance = async (instanceData) => {
+  // Downloads the version picked in the instance dialog (if it is not installed yet) and
+  // returns the installed version id, or null when the download failed
+  const installVersionForInstance = async ({ install, name }) => {
+    if (!isOnline) {
+      pushToast({ tone: 'error', title: t('instances.createdTitle'), message: t('offline.installRequiresInternet') });
+      return null;
+    }
+    const label = install.gameVersion || install.version;
+    startConsoleTask();
+    setProgress(0);
+    addLog('info', t('instances.downloadingVersion', { version: label, name }));
+    try {
+      const res = await api.game.install(install);
+      if (res?.error || !res?.versionId) {
+        const error = res?.message || res?.error || 'unknown error';
+        addLog('error', t('instances.downloadFailed', { error }));
+        pushToast({ tone: 'error', title: t('instances.createdTitle'), message: t('instances.downloadFailed', { error }) });
+        return null;
+      }
+      const versions = await api.game.listInstalledVersions().catch(() => null);
+      if (Array.isArray(versions)) setInstalledVersions(versions);
+      return res.versionId;
+    } catch (e) {
+      const error = e?.message || String(e);
+      addLog('error', t('instances.downloadFailed', { error }));
+      pushToast({ tone: 'error', title: t('instances.createdTitle'), message: t('instances.downloadFailed', { error }) });
+      return null;
+    } finally {
+      setInstallId(null);
+    }
+  };
+
+  const handleSaveInstance = async ({ install, ...instanceData }) => {
+    if (install) {
+      const versionId = await installVersionForInstance({ install, name: instanceData.name });
+      if (!versionId) return;
+      instanceData = { ...instanceData, version: versionId };
+    }
     if (instanceEditor?.mode === 'create') {
       const res = await api.instances.create(instanceData);
       if (res?.ok && res?.instance) {
@@ -874,6 +911,11 @@ export default function App() {
           mode={instanceEditor.mode}
           instance={instanceEditor.instance}
           availableVersions={installedVersions}
+          installTargets={installTargets}
+          onCatalogLoaded={(catalog) => {
+            if (catalog?.versions) setVersionCatalog(catalog.versions);
+            if (catalog?.installTargets) setInstallTargets(catalog.installTargets);
+          }}
           systemTotalRam={systemTotalRam}
           onClose={() => setInstanceEditor(null)}
           onSave={handleSaveInstance}

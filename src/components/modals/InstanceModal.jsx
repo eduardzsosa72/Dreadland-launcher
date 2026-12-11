@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useI18n } from '../../context/I18nContext';
 import { ICONS } from '../../constants/icons';
 import { Icon } from '../common/CommonComponents';
@@ -9,6 +9,8 @@ export function InstanceModal({
   mode = 'create', // 'create' | 'edit'
   instance = null,
   availableVersions = [],
+  installTargets = null,
+  onCatalogLoaded,
   systemTotalRam = 8,
   onClose,
   onSave,
@@ -26,10 +28,12 @@ export function InstanceModal({
     return 'vanilla';
   };
 
-  const initialVersion = instance?.version || (availableVersions[0]?.id || '1.21.1');
+  // Version choice: "i:<id>" = already installed, "d:<game version>" = download when saving
+  const initialVersion = instance?.version || availableVersions[0]?.id || '';
   const [name, setName] = useState(instance?.name || '');
-  const [version, setVersion] = useState(initialVersion);
+  const [selection, setSelection] = useState(initialVersion ? `i:${initialVersion}` : '');
   const [loader, setLoader] = useState(instance?.loader || detectLoader(initialVersion));
+  const [loaderVersion, setLoaderVersion] = useState('');
   const [icon, setIcon] = useState(instance?.icon || 'grass_block');
   const [customIconData, setCustomIconData] = useState(
     instance?.icon && (instance.icon === 'custom' || instance.icon.startsWith('data:image/'))
@@ -41,14 +45,35 @@ export function InstanceModal({
   const [javaPath, setJavaPath] = useState(instance?.javaPath || '');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const detectedFromVersion = detectLoader(version);
-  const hasInstalledVersions = availableVersions.length > 0;
+  // Versions for the chosen loader: the installed ones first, then everything downloadable
+  const catalogTarget = installTargets?.[loader === 'vanilla' ? 'minecraft' : loader] || {};
+  const downloadable = (loader === 'vanilla' ? catalogTarget.versions : catalogTarget.gameVersions) || [];
+  const installedForLoader = availableVersions.filter(v => detectLoader(v.id) === loader);
+  const options = [
+    ...installedForLoader.map(v => `i:${v.id}`),
+    ...downloadable.map(v => `d:${v}`),
+  ];
+  // Keep the current choice while it is valid for this loader, otherwise take the first one
+  const effectiveSelection = options.includes(selection) ? selection : (options[0] || selection);
+  const isDownload = effectiveSelection.startsWith('d:');
+  const gameVersion = effectiveSelection.slice(2);
+  const loaderOptions = isDownload && loader !== 'vanilla' ? (catalogTarget.loadersByGameVersion?.[gameVersion] || []) : [];
+  const effectiveLoaderVersion = loaderOptions.includes(loaderVersion) ? loaderVersion : (loaderOptions[0] || '');
+  const catalogMissing = downloadable.length === 0;
 
-  const handleVersionChange = (newVer) => {
-    setVersion(newVer);
-    const detected = detectLoader(newVer);
-    setLoader(detected);
-  };
+  // The version catalog may not be loaded yet (it is fetched on start); ask for it once
+  const [catalogLoading, setCatalogLoading] = useState(catalogMissing);
+  useEffect(() => {
+    if (!catalogMissing) return undefined;
+    let active = true;
+    api.game.getCatalog({})
+      .then(catalog => { if (active && catalog) onCatalogLoaded?.(catalog); })
+      .catch(() => { })
+      .finally(() => { if (active) setCatalogLoading(false); });
+    return () => { active = false; };
+    // Only on open: a catalog that is still empty afterwards will not appear by retrying
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handlePickCustomImage = async () => {
     // Desktop app: native file picker. Browser dev mode: hidden <input type="file">
@@ -88,7 +113,7 @@ export function InstanceModal({
     setIcon('grass_block');
   };
 
-  const canSubmit = Boolean(name.trim());
+  const canSubmit = Boolean(name.trim()) && Boolean(gameVersion) && (!isDownload || loader === 'vanilla' || Boolean(effectiveLoaderVersion));
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -97,8 +122,14 @@ export function InstanceModal({
     onSave({
       id: instance?.id,
       name: name.trim(),
-      version: version.trim(),
-      loader: detectedFromVersion !== 'vanilla' ? detectedFromVersion : loader,
+      // A downloaded version gets its real id once installed (see App.handleSaveInstance)
+      version: isDownload ? '' : gameVersion,
+      install: isDownload
+        ? (loader === 'vanilla'
+          ? { type: 'minecraft', version: gameVersion }
+          : { type: loader, gameVersion, loaderVersion: effectiveLoaderVersion })
+        : null,
+      loader,
       icon,
       customIconData: icon === 'custom' ? customIconData : null,
       ram: Number(ram) || 4,
@@ -283,46 +314,13 @@ export function InstanceModal({
             </div>
           </div>
 
-          {/* Versión y Modloader */}
+          {/* Modloader, versión y versión del loader */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="modal-field" style={{ margin: 0 }}>
               <label className="modal-label">
-                <span>{t('instances.versionLabel')}</span>
-              </label>
-              {availableVersions.length > 0 ? (
-                <select className="modal-select" value={version} onChange={e => handleVersionChange(e.target.value)}>
-                  {availableVersions.map(v => (
-                    <option key={v.id} value={v.id}>
-                      {v.label || v.id}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className="modal-input"
-                  value={version}
-                  onChange={e => handleVersionChange(e.target.value)}
-                  placeholder="ej. 1.21.1"
-                />
-              )}
-            </div>
-
-            <div className="modal-field" style={{ margin: 0 }}>
-              <label className="modal-label">
                 <span>{t('instances.loaderLabel')}</span>
-                {detectedFromVersion !== 'vanilla' && (
-                  <span style={{ fontSize: 10, color: 'var(--accent)', fontWeight: 600 }}>
-                    {t('instances.autoDetected')}
-                  </span>
-                )}
               </label>
-              <select
-                className="modal-select"
-                value={detectedFromVersion !== 'vanilla' ? detectedFromVersion : loader}
-                onChange={e => setLoader(e.target.value)}
-                disabled={detectedFromVersion !== 'vanilla'}
-                style={{ opacity: detectedFromVersion !== 'vanilla' ? 0.75 : 1 }}
-              >
+              <select className="modal-select" value={loader} onChange={e => setLoader(e.target.value)}>
                 <option value="vanilla">Vanilla</option>
                 <option value="fabric">Fabric</option>
                 <option value="forge">Forge</option>
@@ -330,7 +328,60 @@ export function InstanceModal({
                 <option value="quilt">Quilt</option>
               </select>
             </div>
+
+            <div className="modal-field" style={{ margin: 0 }}>
+              <label className="modal-label">
+                <span>{t('instances.versionLabel')}</span>
+              </label>
+              {options.length > 0 ? (
+                <select className="modal-select" value={effectiveSelection} onChange={e => setSelection(e.target.value)}>
+                  {installedForLoader.length > 0 && (
+                    <optgroup label={t('instances.installedGroup')}>
+                      {installedForLoader.map(v => (
+                        <option key={`i:${v.id}`} value={`i:${v.id}`}>{v.label || v.id}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {downloadable.length > 0 && (
+                    <optgroup label={t('instances.downloadGroup')}>
+                      {downloadable.map(v => (
+                        <option key={`d:${v}`} value={`d:${v}`}>{v}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              ) : (
+                <div className="modal-input" style={{ display: 'flex', alignItems: 'center', minHeight: 34, color: 'var(--text-muted)' }}>
+                  {catalogLoading ? t('install.loadingVersions') : t('install.noVersionsAvailable')}
+                </div>
+              )}
+            </div>
           </div>
+
+          {isDownload && loader !== 'vanilla' && (
+            <div className="modal-field" style={{ margin: 0 }}>
+              <label className="modal-label">
+                <span>{loader === 'forge' ? t('install.forgeRelease') : t('install.loader')}</span>
+              </label>
+              {loaderOptions.length > 0 ? (
+                <select className="modal-select" value={effectiveLoaderVersion} onChange={e => setLoaderVersion(e.target.value)}>
+                  {loaderOptions.map(v => (
+                    <option key={v} value={v}>{v}</option>
+                  ))}
+                </select>
+              ) : (
+                <div className="modal-input" style={{ display: 'flex', alignItems: 'center', minHeight: 34, color: 'var(--text-muted)' }}>
+                  {t('install.noLoadersAvailable')}
+                </div>
+              )}
+            </div>
+          )}
+
+          {isDownload && (
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: -4 }}>
+              {t('instances.downloadNote')}
+            </div>
+          )}
 
           {/* RAM Asignada */}
           <div className="modal-field" style={{ margin: 0 }}>
